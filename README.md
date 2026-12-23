@@ -28,6 +28,14 @@ project: pick photos, save the small JPEG copies to the camera roll, upload
 those in Pages CMS. It runs entirely in the browser (`assets/shrink.js`), so
 nothing is uploaded anywhere, and re-encoding drops the photos' location data.
 
+## Design
+
+The look follows the DooM UI branding specifications: black, desert tan, orange
+accents, Space Grotesk and IBM Plex Mono. The notes at the top of
+`assets/style.css` list where a docs site differs from the spec. `assets/logo.png`
+is the supplied logo, scaled down; the CSS uses it as a mask and fills it with the
+text color, so replace the file to change the logo and don't recolor it.
+
 ## How it updates
 
 `.github/workflows/publish-hub.yml` runs `build.py` and publishes `site/` with

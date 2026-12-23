@@ -75,7 +75,7 @@ async function shrink(file, longEdge) {
 
 function row(name) {
   const li = document.createElement('li');
-  li.innerHTML = `<div class="thumb"></div><div class="info"><b></b><span class="mono muted">Shrinking…</span></div>`;
+  li.innerHTML = `<div class="thumb"></div><div class="info"><b></b><span class="mono">Shrinking…</span></div>`;
   li.querySelector('b').textContent = name;
   list.append(li);
   return li;

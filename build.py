@@ -347,12 +347,12 @@ import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.es
 const nodes = [...document.querySelectorAll('pre.mermaid')];
 const sources = nodes.map(n => n.textContent);
 async function draw() {
-  const dark = window.doomTheme ? window.doomTheme() === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  const light = document.documentElement.dataset.theme === 'light';
+  const bg = light ? '#ebe9e0' : '#000000', ink = light ? '#000000' : '#ebe9e0';
   mermaid.initialize({ startOnLoad: false, theme: 'base', themeVariables: {
-    fontFamily: 'Montserrat, sans-serif',
-    primaryColor: dark ? '#162829' : '#EEECE7', primaryTextColor: dark ? '#E8E3DA' : '#0F4C4F',
-    primaryBorderColor: dark ? '#8CC3BF' : '#0F4C4F', lineColor: dark ? '#E08A62' : '#B5552F',
-    secondaryColor: dark ? '#1D3334' : '#E6E3DC', tertiaryColor: dark ? '#0F1D1E' : '#F4F2EE' } });
+    darkMode: !light, fontFamily: "'Space Grotesk', sans-serif", background: bg,
+    primaryColor: bg, primaryTextColor: ink, primaryBorderColor: ink, lineColor: ink, textColor: ink,
+    secondaryColor: bg, tertiaryColor: bg, clusterBkg: bg, clusterBorder: ink, edgeLabelBackground: bg } });
   nodes.forEach((n, i) => { n.removeAttribute('data-processed'); n.textContent = sources[i]; });
   await mermaid.run({ nodes });
 }
@@ -360,11 +360,11 @@ draw();
 document.addEventListener('themechange', draw);
 </script>"""
 
-# Set the saved theme before the page paints, so a dark-mode choice doesn't flash light.
-THEME_EARLY = ("<script>try{var t=localStorage.getItem('doom-theme');"
-               "if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>")
+# The site is dark unless someone picked light. Set that before the page paints, so it doesn't flash.
+THEME_EARLY = ("<script>try{if(localStorage.getItem('doom-theme')==='light')"
+               "document.documentElement.dataset.theme='light'}catch(e){}</script>")
 
-THEME_BUTTON = """<button class="theme-toggle" type="button" aria-label="Switch to dark mode">
+THEME_BUTTON = """<button class="theme-toggle" type="button" aria-label="Switch to light mode">
       <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg>
       <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
     </button>"""
@@ -377,8 +377,12 @@ def asset_version(name):
     return hashlib.sha256((ROOT / "assets" / name).read_bytes()).hexdigest()[:10]
 
 
-def page(title, body, depth=0, description=""):
+def page(title, body, depth=0, description="", section=""):
     up = "../" * depth
+    menu = "".join(
+        f'<a href="{up}{href}"{" aria-current=" + chr(34) + "true" + chr(34) if key == section else ""}>{label}</a>'
+        for key, href, label in (("projects", "index.html", "Projects"), ("guide", "guide/index.html", "Guide"),
+                                 ("shrink", "shrink/index.html", "Shrink photos")))
     script = MERMAID if 'class="mermaid"' in body else ""
     return f"""<!doctype html>
 <html lang="en">
@@ -390,28 +394,25 @@ def page(title, body, depth=0, description=""):
 {THEME_EARLY}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=Montserrat:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{up}assets/style.css?v={asset_version('style.css')}">
 </head>
 <body>
-<header class="topbar">
-  <a class="wordmark" href="{up}index.html" aria-label="DooM: Department of Makers, home">Department <i>of</i> <b>Makers</b></a>
-  <nav>
-    {THEME_BUTTON}
-    <a href="{up}index.html#projects">Projects</a>
-    <a href="{up}guide/index.html">Guide</a>
-    <a href="{up}shrink/index.html">Shrink photos</a>
-    <a href="https://github.com/{ORG}">GitHub</a>
-  </nav>
-</header>
-{body}
-<footer class="foot">
-  <span class="foot-mark" aria-hidden="true">DooM</span>
-  <div>
-    <p>Mars College Department of Makers · Hardware CERN-OHL-W-2.0 · Docs and photos CC BY-SA 4.0</p>
-    <p class="mono">Built {datetime.now():%Y-%m-%d} from <a href="https://github.com/{ORG}">github.com/{ORG}</a></p>
+<header class="topbar"><div class="topbar-in">
+  <div class="brand">
+    <a class="home" href="{up}index.html"><span class="logo" role="img" aria-label="DooM"></span>Project Hub</a>
+    <span class="season mono">Mars College 2027</span>
   </div>
-</footer>
+  <div class="menu">
+    <nav aria-label="Main">{menu}<a href="https://github.com/{ORG}">GitHub</a></nav>
+    {THEME_BUTTON}
+  </div>
+</div></header>
+{body}
+<footer class="foot"><div>
+  <p><a href="https://dom.mars.college/">Mars College Department of Makers</a> · Hardware CERN-OHL-W-2.0 · Docs and photos CC BY-SA 4.0</p>
+  <p>Built {datetime.now():%Y-%m-%d} from <a href="https://github.com/{ORG}">github.com/{ORG}</a></p>
+</div></footer>
 <script src="{up}assets/theme.js?v={asset_version('theme.js')}"></script>
 {script}
 </body>
@@ -419,53 +420,40 @@ def page(title, body, depth=0, description=""):
 """
 
 
-def card(p, link, n):
+def card(p, link):
     e = html.escape
-    img = f'<img src="{e(p["hero"])}" alt="" loading="lazy" decoding="async">' if p.get("hero") else ""
-    status = f'<span class="chip">{e(p["status"])}</span>' if p.get("status") else ""
-    who = f'<span class="who">{e(p["maker_short"])}</span>' if p.get("maker_short") else ""
+    img = (f'<img src="{e(p["hero"])}" alt="" loading="lazy" decoding="async">' if p.get("hero")
+           else "No photo yet")
     desc = f'<span class="desc">{e(p["description"])}</span>' if p.get("description") else ""
+    meta = "".join(f"<span>{e(x)}</span>" for x in (p.get("maker_short"), p.get("status")) if x)
     cls = ' class="example"' if p.get("example") else ""
-    return (f'<li{cls}><a href="{link}"><span class="photo">{img}{status}</span>'
-            f'<span class="entry"><span class="num">{n:02d}</span><span class="text">'
-            f'<span class="name">{e(p["name"])}</span>{who}{desc}</span></span></a></li>')
+    return (f'<li{cls}><a href="{link}"><span class="photo">{img}</span><span class="text">'
+            f'<span class="name">{e(p["name"])}</span>{desc}<span class="meta">{meta}</span></span></a></li>')
 
 
 def hub(projects):
-    cards = "\n".join(card(p, f"projects/{p['slug']}/index.html" if not p.get("example") else "#projects", i)
-                      for i, p in enumerate(projects, 1))
+    cards = "\n".join(card(p, f"projects/{p['slug']}/index.html" if not p.get("example") else "#projects")
+                      for p in projects)
     makers = {c["login"] for p in projects for c in p.get("contributors", [])}
     count = sum(1 for p in projects if not p.get("example"))
     return page("DooM · Mars College Department of Makers", f"""
-<section class="hero">
-  <p class="eyebrow"><a href="https://dom.mars.college/">Mars College 2027</a></p>
-  <h1 class="display"><span class="numeral" aria-hidden="true">{count}</span><small>the</small>Projects</h1>
-  <p class="lede">Open hardware from the Department of Makers. Every project documents what it built,
-  what broke and how to make your own.</p>
-  <div class="stats">
-    <span><b>{count:02d}</b> projects</span>
-    <span><b>{len(makers):02d}</b> makers</span>
-    <span><b>2027</b> season</span>
-  </div>
-</section>
-
-<section id="projects" class="projects">
-  <div class="section-head">
-    <h2>Projects</h2>
-    <p class="label-caps muted">Pulled live from github.com/{ORG}</p>
-  </div>
+<main id="projects" class="projects">
+  <h1>Projects</h1>
+  <p class="lede">Open hardware from the Mars College Department of Makers. Every project documents
+  what it built, what broke and how to make your own.</p>
+  <p class="stats mono">{count} project{"s" * (count != 1)} · {len(makers)} maker{"s" * (len(makers) != 1)}</p>
   <ul class="cards">
 {cards}
   </ul>
-</section>
-""", description="Open hardware projects from the Mars College Department of Makers.")
+</main>
+""", section="projects", description="Open hardware projects from the Mars College Department of Makers.")
 
 
 def tabs(p, current):
     here = ' aria-current="page"'
     links = "".join(
-        f'<a href="{pg["slug"]}.html"{here if pg["slug"] == current else ""}><i>{i:02d}</i>{html.escape(pg["title"])}</a>'
-        for i, pg in enumerate(p["pages"], 1))
+        f'<a href="{pg["slug"]}.html"{here if pg["slug"] == current else ""}>{html.escape(pg["title"])}</a>'
+        for pg in p["pages"])
     return f'<nav class="tabs" aria-label="Project pages">{links}</nav>'
 
 
@@ -480,8 +468,8 @@ def project_summary(p, pg):
     log = f"""
     <section class="panel">
       <h2>Latest from the log</h2>
-      <p class="label-caps muted">{e(p["log_title"])}</p>
-      <div class="prose clamp">{p["log_html"]}</div>
+      <p class="log-date">{e(p["log_title"])}</p>
+      <div class="latest" tabindex="0" role="region" aria-label="Latest log entry">{p["log_html"]}</div>
       {'<a href="log.html">Read the full log →</a>' if has_log else ""}
     </section>""" if p["log_html"] else ""
     return page(f"{p['name']} · DooM", f"""
@@ -489,13 +477,13 @@ def project_summary(p, pg):
   <p class="crumbs"><a href="../../index.html#projects">Projects</a> / {e(p["slug"])}</p>
   <div class="project-head">
     <div>
-      {f'<span class="chip">{e(p["status"])}</span>' if p["status"] else ""}
+      {f'<p class="status">Status: {e(p["status"])}</p>' if p["status"] else ""}
       <h1>{e(p["name"])}</h1>
       <p class="lede">{e(p["description"])}</p>
       <p class="maker">{e(p["maker"] or "")}</p>
       <div class="actions">
-        {f'<a class="button" href="{build["slug"]}.html">Build it yourself</a>' if build else ""}
-        <a class="button ghost" href="{e(p["repo_url"])}">Repository</a>
+        {f'<a class="button main" href="{build["slug"]}.html">Build it yourself</a>' if build else ""}
+        <a class="button" href="{e(p["repo_url"])}">Repository</a>
       </div>
     </div>
     {hero}
@@ -514,14 +502,14 @@ def project_summary(p, pg):
       </section>
       <section class="panel">
         <h2>Contributors</h2>
-        <div class="people">{people or '<span class="muted">None yet</span>'}</div>
+        <div class="people">{people or '<span>None yet</span>'}</div>
         <a href="{e(p["issues_url"])}/new/choose">Send a build report or problem →</a>
       </section>
       {log}
     </aside>
   </div>
 </main>
-""", depth=2, description=p["description"])
+""", depth=2, section="projects", description=p["description"])
 
 
 def project_doc(p, pg):
@@ -533,21 +521,19 @@ def project_doc(p, pg):
 <main class="project">
   <p class="crumbs"><a href="../../index.html#projects">Projects</a> / <a href="index.html">{e(p["slug"])}</a> / {e(pg["slug"])}</p>
   <div class="project-head compact">
-    <div>
-      {f'<span class="chip">{e(p["status"])}</span>' if p["status"] else ""}
-      <p class="project-name"><a href="index.html">{e(p["name"])}</a></p>
-    </div>
+    <p class="project-name"><a href="index.html">{e(p["name"])}</a></p>
+    {f'<p class="status">Status: {e(p["status"])}</p>' if p["status"] else ""}
   </div>
   {tabs(p, pg["slug"])}
 
   <div class="project-body">
-    <article class="prose doc">{pg["html"] or '<p class="muted">Nothing on this page yet.</p>'}</article>
+    <article class="prose doc">{pg["html"] or '<p>Nothing on this page yet.</p>'}</article>
     <aside>
       {f'<section class="panel toc"><h2>On this page</h2><ul>{toc}</ul></section>' if toc else ""}
     </aside>
   </div>
 </main>
-""", depth=2, description=p["description"])
+""", depth=2, section="projects", description=p["description"])
 
 
 def shrink_page():
@@ -559,32 +545,31 @@ def shrink_page():
   aren't touched, and nothing is uploaded: it all happens on your phone.</p>
 
   <ol class="steps">
-    <li><span><b>Pick photos.</b> As many as you like.</span></li>
-    <li><span><b>Save the small copies.</b> They go to your camera roll next to the originals.</span></li>
-    <li><span><b>Upload those</b> to your project in Pages CMS, under Media.</span></li>
+    <li><b>Pick photos.</b> As many as you like.</li>
+    <li><b>Save the small copies.</b> They go to your camera roll next to the originals.</li>
+    <li><b>Upload those</b> to your project in Pages CMS, under Media.</li>
   </ol>
 
   <div class="picker">
-    <label class="button" for="pick">Choose photos</label>
+    <label class="size" for="size">Photo size</label>
+    <select id="size">
+      <option value="2000" selected>Standard · 2000 px</option>
+      <option value="1200">Small · 1200 px</option>
+    </select>
+    <label class="button main" for="pick">Choose photos</label>
     <input id="pick" type="file" accept="image/*" multiple>
-    <label class="size mono">Size
-      <select id="size">
-        <option value="2000" selected>Standard · 2000 px</option>
-        <option value="1200">Small · 1200 px</option>
-      </select>
-    </label>
   </div>
 
   <div id="actions" class="actions-bar" hidden>
-    <span id="summary" class="mono muted"></span>
-    <button id="save-all" class="button" type="button">Save all</button>
+    <span id="summary" class="mono"></span>
+    <button id="save-all" class="button fill" type="button">Save all</button>
   </div>
   <ul id="results" class="results"></ul>
 
-  <p class="muted small">Photos come out as JPEGs, with location and camera details removed.</p>
+  <p class="small">Photos come out as JPEGs, with location and camera details removed.</p>
 </main>
 <script src="../assets/shrink.js?v=""" + asset_version("shrink.js") + """"></script>
-""", depth=1, description="Shrink phone photos before uploading them to a DooM project.")
+""", depth=1, section="shrink", description="Shrink phone photos before uploading them to a DooM project.")
 
 
 def redirect(to):
@@ -623,7 +608,7 @@ def main():
     (OUT / "shrink" / "index.html").write_text(shrink_page(), encoding="utf-8")
     (OUT / "guide").mkdir()
     (OUT / "guide" / "index.html").write_text(page(
-        "Maker guide · DooM", (ROOT / "content" / "guide.html").read_text(encoding="utf-8"), depth=1,
+        "Maker guide · DooM", (ROOT / "content" / "guide.html").read_text(encoding="utf-8"), depth=1, section="guide",
         description="How to add text, photos, videos and design files to a DooM project."), encoding="utf-8")
     for p in projects:
         if p.get("example"):
