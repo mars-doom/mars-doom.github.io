@@ -39,7 +39,7 @@ text color, so replace the file to change the logo and don't recolor it.
 ## How it updates
 
 `.github/workflows/publish-hub.yml` runs `build.py` and publishes `site/` with
-GitHub Pages on every push, every night, and on demand from the Actions tab.
+GitHub Pages on every push, every hour, and on demand from the Actions tab.
 A new project shows up on the next run.
 
 ## Which repos show up

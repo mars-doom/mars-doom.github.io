@@ -1,5 +1,5 @@
 # Builds the hub from the org's project repos and publishes it with GitHub Pages.
-# Runs on every push here, every night, on demand (Actions tab > Run workflow),
+# Runs on every push here, every hour, on demand (Actions tab > Run workflow),
 # and when a project repo sends a "project-updated" dispatch.
 name: Publish hub
 
@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 9 * * *"   # daily, 9:00 UTC
+    - cron: "17 * * * *"   # hourly, off the hour because GitHub delays runs at busy times
   workflow_dispatch:
   repository_dispatch:
     types: [project-updated]
