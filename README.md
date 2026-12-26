@@ -15,6 +15,10 @@ drops `{ width=... }` attributes, and draws ```` ```mermaid ```` diagrams with
 mermaid.js. Links between doc pages stay in the hub; links to anything else in
 the repo open on GitHub.
 
+Photos are copied from each repo into the hub (`projects/<repo>/media/`) when it
+builds. Linking to them on raw.githubusercontent.com instead makes photos fail at
+random, because GitHub limits how many files one internet connection can load there.
+
 ## Maker guide
 
 `/guide/` explains to makers how to add to their project: Pages CMS on a phone,

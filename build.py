@@ -18,16 +18,18 @@ import posixpath
 import re
 import shutil
 import sys
+import tarfile
 import urllib.request
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 ORG = "mars-doom"
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "site"
 API = "https://api.github.com"
 RAW = "https://raw.githubusercontent.com"
+TARBALLS = "https://codeload.github.com"
 
 # Repos that are never projects, even though they live in the org.
 SKIP = {".github", "doom-template", f"{ORG}.github.io"}
@@ -37,6 +39,8 @@ FREE_WORDS = {"free", "salvaged", "salvage", "scavenged", "gifted", "donated",
               "found", "reused", "scrap", "repurposed"}
 HEADER_LABELS = {"qty": "Qty", "cost_each": "Cost each", "item": "Item",
                  "details": "Details", "source": "Source", "notes": "Notes"}
+
+IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".avif")
 
 # MkDocs admonition types, as the GitHub alert that looks most like each.
 ALERTS = {"note": "NOTE", "info": "NOTE", "abstract": "NOTE", "summary": "NOTE",
@@ -68,6 +72,17 @@ def repo_file(repo, path):
     return get(f"{RAW}/{ORG}/{repo['name']}/{repo['default_branch']}/{quote(path)}", raw=True)
 
 
+def repo_images(repo):
+    """Every image in the repo, as {path: bytes}, from one download of the whole repo."""
+    url = f"{TARBALLS}/{ORG}/{repo['name']}/tar.gz/refs/heads/{quote(repo['default_branch'])}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "doom-hub"})) as r:
+        archive = io.BytesIO(r.read())
+    with tarfile.open(fileobj=archive, mode="r:gz") as tar:
+        # Paths in the archive start with a "<repo>-<branch>/" folder.
+        return {m.name.partition("/")[2]: tar.extractfile(m).read()
+                for m in tar if m.isfile() and m.name.lower().endswith(IMAGE_TYPES)}
+
+
 def render_markdown(text, repo):
     """GitHub renders the markdown, so it looks just like the repo does."""
     if not text.strip():
@@ -94,8 +109,9 @@ def page_slug(path):
 def fix_links(md, repo, pages):
     """Rewrite the relative links in a page that lives in docs/.
 
-    Images load from the raw repo, links to other doc pages stay inside the hub,
-    and links to anything else in the repo (files/, parts.csv) open on GitHub.
+    Images point at the raw repo until host_images() copies them into the site,
+    links to other doc pages stay inside the hub, and links to anything else in
+    the repo (files/, parts.csv) open on GitHub.
     """
     raw = f"{RAW}/{ORG}/{repo['name']}/{repo['default_branch']}/"
     blob = f"{repo['html_url']}/blob/{repo['default_branch']}/"
@@ -319,6 +335,8 @@ def read_project(repo):
         "maker": field(index, "Maker") or (author[1].strip() if author else None),
         "hero": hero and (hero[1] if hero[1].startswith("http")
                           else f"{RAW}/{ORG}/{repo['name']}/{branch}/{posixpath.normpath('docs/' + hero[1])}"),
+        "raw_url": f"{RAW}/{ORG}/{repo['name']}/{branch}/",
+        "images": repo_images(repo),
         "pages": pages,
         "log_title": entry[1].strip() if entry else None,
         "log_html": render_page(entry[2], repo, slugs, context) if entry else None,
@@ -576,6 +594,34 @@ def redirect(to):
     return f'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={to}"><link rel="canonical" href="{to}"><a href="{to}">Moved here</a>'
 
 
+def host_images(page_html, projects, up=""):
+    """Copy the project photos a page shows into the site, and point the page at the copies.
+
+    Browsers can't load them straight from raw.githubusercontent.com: GitHub limits how
+    many files one internet connection may fetch there, and past that photos show as broken.
+    """
+    for p in projects:
+        if p.get("example"):
+            continue
+
+        def local(m):
+            path = unquote(html.unescape(m[1]))
+            if path not in p["images"]:
+                if path.lower().endswith(IMAGE_TYPES):
+                    print(f"::warning::{p['slug']}: no image at {path}")
+                return m[0]
+            # In its own folder, so a photo can never land on top of a page.
+            name = f"projects/{p['slug']}/media/{path}"
+            target = OUT / name
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(p["images"][path])
+            return f'"{up}{quote(name)}"'
+
+        page_html = re.sub(rf'"{re.escape(html.escape(p["raw_url"]))}([^"?#]+)"', local, page_html)
+    return page_html
+
+
 # ---- Example cards (--demo) -----------------------------------------------
 
 EXAMPLES = [
@@ -603,7 +649,7 @@ def main():
         shutil.rmtree(OUT)
     (OUT / "projects").mkdir(parents=True)
     shutil.copytree(ROOT / "assets", OUT / "assets")
-    (OUT / "index.html").write_text(hub(projects), encoding="utf-8")
+    (OUT / "index.html").write_text(host_images(hub(projects), projects), encoding="utf-8")
     (OUT / "shrink").mkdir()
     (OUT / "shrink" / "index.html").write_text(shrink_page(), encoding="utf-8")
     (OUT / "guide").mkdir()
@@ -614,16 +660,18 @@ def main():
         if p.get("example"):
             continue
         folder = OUT / "projects" / p["slug"]
-        folder.mkdir()
+        folder.mkdir(exist_ok=True)  # the hub page may have put its photo here already
         for pg in p["pages"]:
             render = project_summary if pg["slug"] == "index" else project_doc
-            (folder / f"{pg['slug']}.html").write_text(render(p, pg), encoding="utf-8")
+            (folder / f"{pg['slug']}.html").write_text(
+                host_images(render(p, pg), [p], up="../../"), encoding="utf-8")
         if not (folder / "index.html").exists():
-            (folder / "index.html").write_text(project_summary(p, {"slug": "index", "html": ""}), encoding="utf-8")
+            (folder / "index.html").write_text(
+                host_images(project_summary(p, {"slug": "index", "html": ""}), [p], up="../../"), encoding="utf-8")
         # The first version of the hub linked to projects/<slug>.html.
         (OUT / "projects" / f"{p['slug']}.html").write_text(redirect(f"{p['slug']}/index.html"), encoding="utf-8")
     (OUT / "projects.json").write_text(json.dumps(
-        [{k: v for k, v in p.items() if k not in ("pages", "log_html")} |
+        [{k: v for k, v in p.items() if k not in ("pages", "log_html", "images", "raw_url")} |
          {"pages": [pg["title"] for pg in p.get("pages", [])]} for p in projects], indent=2), encoding="utf-8")
     print(f"wrote {len(projects)} cards to {OUT}")
 
